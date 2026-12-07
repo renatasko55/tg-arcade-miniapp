@@ -1,4 +1,4 @@
-export type GameId = 'block-blast' | 'emoji-bounce' | 'flappy-neon';
+export type GameId = 'block-blast' | 'emoji-bounce' | 'flappy-neon' | 'bubble-shooter';
 
 const STORAGE_PREFIX = 'neon_arcade_best_';
 
@@ -30,5 +30,6 @@ export function getAllBestScores(): Record<GameId, number> {
     'block-blast': getBestScore('block-blast'),
     'emoji-bounce': getBestScore('emoji-bounce'),
     'flappy-neon': getBestScore('flappy-neon'),
+    'bubble-shooter': getBestScore('bubble-shooter'),
   };
 }
