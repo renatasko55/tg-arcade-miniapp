@@ -150,7 +150,7 @@ export const EmojiBounce: React.FC<EmojiBounceProps> = ({
       const g = gameRef.current;
       g.width = w;
       g.height = h;
-      g.paddleY = h - 42;
+      g.paddleY = h - 102;
       if (phaseRef.current === 'ready') {
         g.ballX = w / 2;
         g.ballY = h * 0.28;
@@ -558,7 +558,7 @@ export const EmojiBounce: React.FC<EmojiBounceProps> = ({
         score={score}
         bestScore={bestScore}
         isNewRecord={isNewRecord}
-        subtitle="Предмет упал мимо платформы"
+        funMessage="Юля вредина 😜"
         onRestart={startGame}
         onBackToMenu={onBack}
       />

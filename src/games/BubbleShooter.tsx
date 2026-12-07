@@ -579,9 +579,9 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
         return;
       }
 
-      // Push a new row from the top every 2 shots
+      // Push a new row from the top every 3rd shot (2 safe shots, 3rd drops)
       s.shotsSinceDrop += 1;
-      if (s.shotsSinceDrop >= 2) {
+      if (s.shotsSinceDrop >= 3) {
         s.shotsSinceDrop = 0;
         setShotsSinceDrop(0);
         pushTopRow();
@@ -1049,15 +1049,21 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
         <div className="flex items-center gap-1.5">
           <span
             className={`w-2 h-2 rounded-full transition-colors ${
-              shotsSinceDrop === 0 ? 'bg-cyan-400 shadow-[0_0_8px_#22d3ee]' : 'bg-rose-500 shadow-[0_0_8px_#f43f5e] animate-pulse'
+              shotsSinceDrop < 2
+                ? 'bg-cyan-400 shadow-[0_0_8px_#22d3ee]'
+                : 'bg-rose-500 shadow-[0_0_8px_#f43f5e] animate-pulse'
             }`}
           />
           <span
             className={`text-[11px] font-semibold tracking-wide ${
-              shotsSinceDrop === 0 ? 'text-slate-300' : 'text-rose-300'
+              shotsSinceDrop < 2 ? 'text-slate-300' : 'text-rose-300'
             }`}
           >
-            {shotsSinceDrop === 0 ? 'Новый ряд через: 2 выстрела' : 'Следующий выстрел: сдвиг!'}
+            {shotsSinceDrop === 0
+              ? 'До сдвига: 2'
+              : shotsSinceDrop === 1
+              ? 'До сдвига: 1'
+              : 'Следующий выстрел: Сдвиг!'}
           </span>
         </div>
       </div>

@@ -9,6 +9,7 @@ interface GameOverModalProps {
   bestScore: number;
   isNewRecord: boolean;
   subtitle?: string;
+  funMessage?: string;
   onRestart: () => void;
   onBackToMenu: () => void;
 }
@@ -19,6 +20,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   bestScore,
   isNewRecord,
   subtitle = 'Отличная попытка!',
+  funMessage,
   onRestart,
   onBackToMenu,
 }) => {
@@ -38,7 +40,13 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         )}
 
         <h2 className="text-2xl font-extrabold text-white tracking-tight">Игра окончена</h2>
-        <p className="text-xs text-slate-400 mt-1">{subtitle}</p>
+        {funMessage ? (
+          <p className="mt-2 text-lg font-extrabold bg-gradient-to-r from-fuchsia-400 via-pink-300 to-amber-300 bg-clip-text text-transparent animate-pulse drop-shadow-[0_0_12px_rgba(236,72,153,0.6)]">
+            {funMessage}
+          </p>
+        ) : (
+          <p className="text-xs text-slate-400 mt-1">{subtitle}</p>
+        )}
 
         <div className="mt-5 grid grid-cols-2 gap-3">
           <div className="rounded-2xl bg-slate-800/80 border border-slate-700/70 p-3">
