@@ -19,37 +19,32 @@ interface BlockColor {
   glow: string;
 }
 
+// High-contrast vibrant neon-glossy palette
 const PALETTE: BlockColor[] = [
-  // Emerald
-  { main: '#10B981', light: '#6EE7B7', dark: '#047857', glow: 'rgba(16, 185, 129, 0.5)' },
-  // Coral
-  { main: '#FB7185', light: '#FDA4AF', dark: '#BE123C', glow: 'rgba(251, 113, 133, 0.5)' },
-  // Violet
-  { main: '#A855F7', light: '#D8B4FE', dark: '#6B21A8', glow: 'rgba(168, 85, 247, 0.5)' },
-  // Amber
-  { main: '#F59E0B', light: '#FCD34D', dark: '#B45309', glow: 'rgba(245, 158, 11, 0.5)' },
-  // Cyan
-  { main: '#06B6D4', light: '#67E8F9', dark: '#0E7490', glow: 'rgba(6, 182, 212, 0.5)' },
+  // Neon Emerald
+  { main: '#10F9A1', light: '#A7F3D0', dark: '#047857', glow: 'rgba(16, 249, 161, 0.7)' },
+  // Neon Coral / Pink-Red
+  { main: '#FF4D79', light: '#FDA4AF', dark: '#BE123C', glow: 'rgba(255, 77, 121, 0.7)' },
+  // Neon Violet
+  { main: '#C056FF', light: '#E9D5FF', dark: '#6B21A8', glow: 'rgba(192, 86, 255, 0.7)' },
+  // Neon Amber / Gold
+  { main: '#FFB800', light: '#FEF08A', dark: '#B45309', glow: 'rgba(255, 184, 0, 0.7)' },
+  // Neon Cyan
+  { main: '#00E5FF', light: '#A5F3FC', dark: '#0E7490', glow: 'rgba(0, 229, 255, 0.7)' },
 ];
 
 type ShapeMatrix = number[][];
 
 const SHAPES: ShapeMatrix[] = [
-  // Single
   [[1]],
-  // Lines 1x2, 2x1
   [[1, 1]],
   [[1], [1]],
-  // Lines 1x3, 3x1
   [[1, 1, 1]],
   [[1], [1], [1]],
-  // Lines 1x4, 4x1
   [[1, 1, 1, 1]],
   [[1], [1], [1], [1]],
-  // Lines 1x5, 5x1
   [[1, 1, 1, 1, 1]],
   [[1], [1], [1], [1], [1]],
-  // Squares 2x2, 3x3
   [
     [1, 1],
     [1, 1],
@@ -59,7 +54,6 @@ const SHAPES: ShapeMatrix[] = [
     [1, 1, 1],
     [1, 1, 1],
   ],
-  // Small L-shapes (2x2 corners)
   [
     [1, 0],
     [1, 1],
@@ -76,7 +70,6 @@ const SHAPES: ShapeMatrix[] = [
     [1, 1],
     [0, 1],
   ],
-  // Big L-shapes
   [
     [1, 0],
     [1, 0],
@@ -95,7 +88,6 @@ const SHAPES: ShapeMatrix[] = [
     [1, 1, 1],
     [0, 0, 1],
   ],
-  // T-shapes
   [
     [1, 1, 1],
     [0, 1, 0],
@@ -131,6 +123,14 @@ interface Particle {
   color: string;
   alpha: number;
   decay: number;
+  gravity: number;
+}
+
+interface LineFlash {
+  type: 'row' | 'col';
+  index: number;
+  alpha: number;
+  color: string;
 }
 
 interface FloatingText {
@@ -142,10 +142,25 @@ interface FloatingText {
   vy: number;
 }
 
+interface AllClearBanner {
+  elapsed: number;
+  duration: number;
+}
+
 const GRID_SIZE = 8;
+const DOCK_PAD_X = 22; // Safe margin from iPhone left/right edges
 
 function createEmptyGrid(): (BlockColor | null)[][] {
   return Array.from({ length: GRID_SIZE }, () => Array<BlockColor | null>(GRID_SIZE).fill(null));
+}
+
+function isGridEmpty(grid: (BlockColor | null)[][]): boolean {
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      if (grid[r][c] !== null) return false;
+    }
+  }
+  return true;
 }
 
 function randomPiece(): Piece {
@@ -221,32 +236,32 @@ function drawGlossyBlock(
 ) {
   ctx.save();
   ctx.globalAlpha = alpha;
-  const pad = Math.max(1.5, size * 0.055);
+  const pad = Math.max(1.5, size * 0.05);
   const bx = x + pad;
   const by = y + pad;
   const bs = size - pad * 2;
-  const rad = Math.max(4, bs * 0.2);
+  const rad = Math.max(4, bs * 0.22);
 
-  // Base fill
-  const grad = ctx.createLinearGradient(bx, by, bx, by + bs);
+  // Vivid diagonal neon gradient
+  const grad = ctx.createLinearGradient(bx, by, bx + bs, by + bs);
   grad.addColorStop(0, color.light);
-  grad.addColorStop(0.25, color.main);
+  grad.addColorStop(0.32, color.main);
   grad.addColorStop(1, color.dark);
 
   drawRoundedRect(ctx, bx, by, bs, bs, rad);
   ctx.fillStyle = grad;
   ctx.fill();
 
-  // Inner glossy top highlight
-  const hiH = bs * 0.36;
-  drawRoundedRect(ctx, bx + 2, by + 2, bs - 4, hiH, Math.max(2, rad - 2));
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+  // Inner top-left specular gloss
+  const hiH = bs * 0.34;
+  drawRoundedRect(ctx, bx + 2.5, by + 2, bs - 5, hiH, Math.max(2, rad - 2));
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.36)';
   ctx.fill();
 
-  // Crisp subtle border
+  // Bright bevel rim
   drawRoundedRect(ctx, bx, by, bs, bs, rad);
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+  ctx.lineWidth = 1.2;
   ctx.stroke();
 
   ctx.restore();
@@ -266,18 +281,21 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
   const [gameOver, setGameOver] = useState(false);
   const [isNewRecord, setIsNewRecord] = useState(false);
 
-  // Mutable game state for 60fps loop
   const stateRef = useRef({
     grid: createEmptyGrid(),
     hand: [randomPiece(), randomPiece(), randomPiece()] as Piece[],
     score: 0,
     comboStreak: 0,
     particles: [] as Particle[],
+    lineFlashes: [] as LineFlash[],
     floatingTexts: [] as FloatingText[],
+    allClearBanner: null as AllClearBanner | null,
+    shakeTime: 0,
+    shakeMag: 0,
     drag: null as null | {
       pieceIndex: number;
-      pointerX: number;
-      pointerY: number;
+      clampedX: number;
+      clampedY: number;
       offsetY: number;
       snapRow: number | null;
       snapCol: number | null;
@@ -285,10 +303,10 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
     layout: {
       width: 360,
       height: 560,
-      boardX: 16,
+      boardX: 20,
       boardY: 16,
-      boardSize: 328,
-      cellSize: 41,
+      boardSize: 320,
+      cellSize: 40,
       dockY: 360,
       dockHeight: 160,
     },
@@ -299,6 +317,21 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
     return bindBackButton(onBack);
   }, [onBack]);
 
+  // Prevent Safari / iOS WebView from intercepting touch swipes on canvas
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const prevent = (e: TouchEvent) => {
+      e.preventDefault();
+    };
+    canvas.addEventListener('touchstart', prevent, { passive: false });
+    canvas.addEventListener('touchmove', prevent, { passive: false });
+    return () => {
+      canvas.removeEventListener('touchstart', prevent);
+      canvas.removeEventListener('touchmove', prevent);
+    };
+  }, []);
+
   const restartGame = useCallback(() => {
     const s = stateRef.current;
     s.grid = createEmptyGrid();
@@ -306,7 +339,11 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
     s.score = 0;
     s.comboStreak = 0;
     s.particles = [];
+    s.lineFlashes = [];
     s.floatingTexts = [];
+    s.allClearBanner = null;
+    s.shakeTime = 0;
+    s.shakeMag = 0;
     s.drag = null;
     s.gameOver = false;
     setScore(0);
@@ -314,7 +351,7 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
     setIsNewRecord(false);
   }, []);
 
-  // Compute layout on resize
+  // Compute layout on resize with safe iPhone horizontal margins
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
@@ -336,12 +373,12 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
 
-      const maxBoardByW = w - 28;
-      const maxBoardByH = h * 0.63;
+      const maxBoardByW = w - 40; // 20px safe margin on each side
+      const maxBoardByH = h * 0.62;
       const boardSize = Math.floor(Math.min(maxBoardByW, maxBoardByH));
       const cellSize = boardSize / GRID_SIZE;
       const boardX = Math.floor((w - boardSize) / 2);
-      const boardY = Math.max(12, Math.floor((h - boardSize - 138) / 2));
+      const boardY = Math.max(12, Math.floor((h - boardSize - 142) / 2));
       const dockY = boardY + boardSize + 18;
       const dockHeight = Math.max(100, h - dockY - 12);
 
@@ -363,11 +400,15 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
     return () => ro.disconnect();
   }, []);
 
-  // 60 FPS Render & Particle Loop
+  // 60 FPS Render & Animation Loop
   useEffect(() => {
     let rafId = 0;
+    let lastTime = performance.now();
 
-    const render = () => {
+    const render = (now: number) => {
+      const dt = Math.min((now - lastTime) / 1000, 0.033);
+      lastTime = now;
+
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) {
@@ -375,14 +416,26 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
         const { width, height, boardX, boardY, boardSize, cellSize, dockY, dockHeight } = s.layout;
 
         ctx.clearRect(0, 0, width, height);
+        ctx.save();
 
-        // Board background container
-        drawRoundedRect(ctx, boardX - 6, boardY - 6, boardSize + 12, boardSize + 12, 16);
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        // Micro screen shake
+        if (s.shakeTime > 0) {
+          s.shakeTime = Math.max(0, s.shakeTime - dt);
+          const mag = s.shakeMag * (s.shakeTime / 0.22);
+          ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+        }
+
+        // Board outer glow container
+        ctx.save();
+        drawRoundedRect(ctx, boardX - 7, boardY - 7, boardSize + 14, boardSize + 14, 18);
+        ctx.fillStyle = '#091020';
         ctx.fill();
-        ctx.strokeStyle = 'rgba(51, 65, 85, 0.8)';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.lineWidth = 1.8;
+        ctx.shadowColor = 'rgba(56, 189, 248, 0.18)';
+        ctx.shadowBlur = 18;
         ctx.stroke();
+        ctx.restore();
 
         // Compute lines that would clear if current ghost is placed
         const clearRows = new Set<number>();
@@ -391,7 +444,6 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
         if (drag && drag.snapRow !== null && drag.snapCol !== null) {
           const piece = s.hand[drag.pieceIndex];
           const m = piece.matrix;
-          // Simulate placement
           for (let r = 0; r < GRID_SIZE; r++) {
             let fullRow = true;
             for (let c = 0; c < GRID_SIZE; c++) {
@@ -433,40 +485,78 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
             const cy = boardY + r * cellSize;
 
             drawRoundedRect(ctx, cx + 2, cy + 2, cellSize - 4, cellSize - 4, 6);
-            ctx.fillStyle = (r + c) % 2 === 0 ? 'rgba(30, 41, 59, 0.72)' : 'rgba(30, 41, 59, 0.52)';
+            ctx.fillStyle = (r + c) % 2 === 0 ? 'rgba(30, 41, 59, 0.85)' : 'rgba(23, 33, 52, 0.85)';
             ctx.fill();
 
             const cellColor = s.grid[r][c];
             if (cellColor) {
               const isClearingPreview = clearRows.has(r) || clearCols.has(c);
-              drawGlossyBlock(ctx, cx, cy, cellSize, cellColor, isClearingPreview ? 0.75 : 1);
+              drawGlossyBlock(ctx, cx, cy, cellSize, cellColor, isClearingPreview ? 0.82 : 1);
               if (isClearingPreview) {
+                ctx.save();
                 drawRoundedRect(ctx, cx + 2, cy + 2, cellSize - 4, cellSize - 4, 6);
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.shadowColor = '#FFFFFF';
+                ctx.shadowBlur = 10;
                 ctx.lineWidth = 2;
                 ctx.stroke();
+                ctx.restore();
               }
             }
           }
         }
 
-        // Ghost preview
+        // Bright pulsing ghost preview
         if (drag && drag.snapRow !== null && drag.snapCol !== null) {
           const piece = s.hand[drag.pieceIndex];
           const m = piece.matrix;
+          const pulse = 0.45 + 0.15 * Math.sin(now * 0.01);
           for (let r = 0; r < m.length; r++) {
             for (let c = 0; c < m[0].length; c++) {
               if (!m[r][c]) continue;
               const gx = boardX + (drag.snapCol + c) * cellSize;
               const gy = boardY + (drag.snapRow + r) * cellSize;
-              drawGlossyBlock(ctx, gx, gy, cellSize, piece.color, 0.38);
+              drawGlossyBlock(ctx, gx, gy, cellSize, piece.color, pulse);
+
+              ctx.save();
+              drawRoundedRect(ctx, gx + 2, gy + 2, cellSize - 4, cellSize - 4, 6);
+              ctx.strokeStyle = piece.color.light;
+              ctx.shadowColor = piece.color.glow;
+              ctx.shadowBlur = 10;
+              ctx.lineWidth = 1.6;
+              ctx.stroke();
+              ctx.restore();
             }
           }
         }
 
-        // Draw 3 dock slots
-        const slotWidth = width / 3;
-        const previewCell = Math.min(cellSize * 0.52, 22);
+        // Line clear flash beams
+        for (let i = s.lineFlashes.length - 1; i >= 0; i--) {
+          const lf = s.lineFlashes[i];
+          lf.alpha -= dt * 3.2;
+          if (lf.alpha <= 0) {
+            s.lineFlashes.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = lf.alpha;
+          ctx.fillStyle = lf.color;
+          ctx.shadowColor = '#FFFFFF';
+          ctx.shadowBlur = 20;
+          if (lf.type === 'row') {
+            drawRoundedRect(ctx, boardX, boardY + lf.index * cellSize + 2, boardSize, cellSize - 4, 8);
+          } else {
+            drawRoundedRect(ctx, boardX + lf.index * cellSize + 2, boardY, cellSize - 4, boardSize, 8);
+          }
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Draw 3 dock slots inside safe horizontal margins
+        const dockUsableW = width - DOCK_PAD_X * 2;
+        const slotWidth = dockUsableW / 3;
+        const previewCell = Math.min(cellSize * 0.5, 21);
+
         s.hand.forEach((piece, idx) => {
           if (piece.used) return;
           if (drag && drag.pieceIndex === idx) return;
@@ -475,8 +565,8 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
           const cols = piece.matrix[0].length;
           const pw = cols * previewCell;
           const ph = rows * previewCell;
-          const centerX = slotWidth * idx + slotWidth / 2;
-          const centerY = dockY + Math.min(dockHeight * 0.45, 58);
+          const centerX = DOCK_PAD_X + slotWidth * idx + slotWidth / 2;
+          const centerY = dockY + Math.min(dockHeight * 0.45, 56);
           const startX = centerX - pw / 2;
           const startY = centerY - ph / 2;
 
@@ -495,30 +585,26 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
           }
         });
 
-        // Draw actively dragged piece
+        // Draw actively dragged piece (clamped inside canvas bounds)
         if (drag) {
           const piece = s.hand[drag.pieceIndex];
           const rows = piece.matrix.length;
           const cols = piece.matrix[0].length;
           const dragCell = cellSize * 0.96;
-          const pw = cols * dragCell;
-          const ph = rows * dragCell;
-          const startX = drag.pointerX - pw / 2;
-          const startY = drag.pointerY + drag.offsetY - ph / 2;
 
           ctx.save();
           ctx.shadowColor = piece.color.glow;
-          ctx.shadowBlur = 16;
+          ctx.shadowBlur = 18;
           for (let r = 0; r < rows; r++) {
             for (let c = 0; c < cols; c++) {
               if (!piece.matrix[r][c]) continue;
               drawGlossyBlock(
                 ctx,
-                startX + c * dragCell,
-                startY + r * dragCell,
+                drag.clampedX + c * dragCell,
+                drag.clampedY + r * dragCell,
                 dragCell,
                 piece.color,
-                0.96
+                0.98
               );
             }
           }
@@ -528,10 +614,10 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
         // Update & draw particles
         for (let i = s.particles.length - 1; i >= 0; i--) {
           const p = s.particles[i];
-          p.x += p.vx;
-          p.y += p.vy;
-          p.vy += 0.14;
-          p.alpha -= p.decay;
+          p.x += p.vx * dt * 60;
+          p.y += p.vy * dt * 60;
+          p.vy += p.gravity * dt * 60;
+          p.alpha -= p.decay * dt * 60;
           if (p.alpha <= 0) {
             s.particles.splice(i, 1);
             continue;
@@ -540,7 +626,7 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
           ctx.globalAlpha = p.alpha;
           ctx.fillStyle = p.color;
           ctx.shadowColor = p.color;
-          ctx.shadowBlur = 8;
+          ctx.shadowBlur = 10;
           drawRoundedRect(ctx, p.x - p.size / 2, p.y - p.size / 2, p.size, p.size, 3);
           ctx.fill();
           ctx.restore();
@@ -549,8 +635,8 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
         // Floating combo texts
         for (let i = s.floatingTexts.length - 1; i >= 0; i--) {
           const ft = s.floatingTexts[i];
-          ft.y += ft.vy;
-          ft.alpha -= 0.018;
+          ft.y += ft.vy * dt * 60;
+          ft.alpha -= 0.018 * dt * 60;
           if (ft.alpha <= 0) {
             s.floatingTexts.splice(i, 1);
             continue;
@@ -560,11 +646,59 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
           ctx.font = '800 20px Inter, system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.fillStyle = ft.color;
-          ctx.shadowColor = 'rgba(0,0,0,0.8)';
-          ctx.shadowBlur = 6;
+          ctx.shadowColor = 'rgba(0,0,0,0.9)';
+          ctx.shadowBlur = 8;
           ctx.fillText(ft.text, ft.x, ft.y);
           ctx.restore();
         }
+
+        // All Clear Easter Egg Banner (non-blocking)
+        if (s.allClearBanner) {
+          const b = s.allClearBanner;
+          b.elapsed += dt;
+          if (b.elapsed >= b.duration) {
+            s.allClearBanner = null;
+          } else {
+            const progress = b.elapsed / b.duration;
+            // Smooth scale-in (first 15%) and fade-out (last 20%)
+            const alpha =
+              progress < 0.15
+                ? progress / 0.15
+                : progress > 0.8
+                ? Math.max(0, (1 - progress) / 0.2)
+                : 1;
+            const scale =
+              progress < 0.15 ? 0.65 + 0.38 * (progress / 0.15) : 1.03 - 0.03 * Math.min(1, (progress - 0.15) / 0.15);
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.translate(boardX + boardSize / 2, boardY + boardSize / 2);
+            ctx.scale(scale, scale);
+
+            // Soft dark pill backdrop for legibility
+            const bannerW = Math.min(width - 28, 330);
+            const bannerH = 66;
+            drawRoundedRect(ctx, -bannerW / 2, -bannerH / 2, bannerW, bannerH, 20);
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+            ctx.fill();
+            ctx.strokeStyle = '#F472B6';
+            ctx.lineWidth = 2;
+            ctx.shadowColor = '#EC4899';
+            ctx.shadowBlur = 24;
+            ctx.stroke();
+
+            ctx.shadowColor = '#F472B6';
+            ctx.shadowBlur = 14;
+            ctx.font = '800 18px Inter, system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillText('Юлечка самая лучшая девочка ❤️', 0, 1);
+            ctx.restore();
+          }
+        }
+
+        ctx.restore();
       }
 
       rafId = requestAnimationFrame(render);
@@ -574,7 +708,6 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
     return () => cancelAnimationFrame(rafId);
   }, []);
 
-  // Pointer handlers
   const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     return {
@@ -583,22 +716,29 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
     };
   };
 
-  const computeSnap = (piece: Piece, pointerX: number, pointerY: number, offsetY: number) => {
-    const { boardX, boardY, cellSize } = stateRef.current.layout;
+  // Clamp dragged piece top-left inside canvas boundaries and compute grid snap
+  const computeClampedAndSnap = (piece: Piece, pointerX: number, pointerY: number, offsetY: number) => {
+    const { width, height, boardX, boardY, cellSize } = stateRef.current.layout;
     const rows = piece.matrix.length;
     const cols = piece.matrix[0].length;
-    const pw = cols * cellSize;
-    const ph = rows * cellSize;
-    const topLeftX = pointerX - pw / 2;
-    const topLeftY = pointerY + offsetY - ph / 2;
+    const dragCell = cellSize * 0.96;
+    const pw = cols * dragCell;
+    const ph = rows * dragCell;
+    const margin = 6;
 
-    const snapCol = Math.round((topLeftX - boardX) / cellSize);
-    const snapRow = Math.round((topLeftY - boardY) / cellSize);
+    const rawX = pointerX - pw / 2;
+    const rawY = pointerY + offsetY - ph / 2;
+
+    const clampedX = Math.max(margin, Math.min(width - pw - margin, rawX));
+    const clampedY = Math.max(margin, Math.min(height - ph - margin, rawY));
+
+    const snapCol = Math.round((clampedX - boardX) / cellSize);
+    const snapRow = Math.round((clampedY - boardY) / cellSize);
 
     if (canPlacePiece(stateRef.current.grid, piece.matrix, snapRow, snapCol)) {
-      return { snapRow, snapCol };
+      return { clampedX, clampedY, snapRow, snapCol };
     }
-    return { snapRow: null, snapCol: null };
+    return { clampedX, clampedY, snapRow: null, snapCol: null };
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -608,24 +748,26 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
     const pt = getCanvasPoint(e);
     const { width, dockY } = s.layout;
 
-    if (pt.y < dockY - 12) return;
+    if (pt.y < dockY - 14) return;
 
-    const slotWidth = width / 3;
-    const idx = Math.min(2, Math.max(0, Math.floor(pt.x / slotWidth)));
+    const dockUsableW = width - DOCK_PAD_X * 2;
+    const slotWidth = dockUsableW / 3;
+    const relX = pt.x - DOCK_PAD_X;
+    const idx = Math.min(2, Math.max(0, Math.floor(relX / slotWidth)));
     const piece = s.hand[idx];
     if (!piece || piece.used) return;
 
     e.currentTarget.setPointerCapture(e.pointerId);
     const offsetY = e.pointerType === 'touch' ? -64 : -42;
-    const snap = computeSnap(piece, pt.x, pt.y, offsetY);
+    const res = computeClampedAndSnap(piece, pt.x, pt.y, offsetY);
 
     s.drag = {
       pieceIndex: idx,
-      pointerX: pt.x,
-      pointerY: pt.y,
+      clampedX: res.clampedX,
+      clampedY: res.clampedY,
       offsetY,
-      snapRow: snap.snapRow,
-      snapCol: snap.snapCol,
+      snapRow: res.snapRow,
+      snapCol: res.snapCol,
     };
 
     hapticImpact('light');
@@ -636,11 +778,37 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
     if (!s.drag) return;
     const pt = getCanvasPoint(e);
     const piece = s.hand[s.drag.pieceIndex];
-    const snap = computeSnap(piece, pt.x, pt.y, s.drag.offsetY);
-    s.drag.pointerX = pt.x;
-    s.drag.pointerY = pt.y;
-    s.drag.snapRow = snap.snapRow;
-    s.drag.snapCol = snap.snapCol;
+    const res = computeClampedAndSnap(piece, pt.x, pt.y, s.drag.offsetY);
+    s.drag.clampedX = res.clampedX;
+    s.drag.clampedY = res.clampedY;
+    s.drag.snapRow = res.snapRow;
+    s.drag.snapCol = res.snapCol;
+  };
+
+  const spawnAllClearFireworks = () => {
+    const s = stateRef.current;
+    const { width, height } = s.layout;
+    const bursts = 5;
+    for (let b = 0; b < bursts; b++) {
+      const cx = width * (0.2 + Math.random() * 0.6);
+      const cy = height * (0.18 + Math.random() * 0.45);
+      const col = PALETTE[b % PALETTE.length];
+      for (let i = 0; i < 24; i++) {
+        const angle = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.2;
+        const speed = 2.2 + Math.random() * 4.8;
+        s.particles.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 1.2,
+          size: 4 + Math.random() * 5,
+          color: i % 2 === 0 ? col.light : col.main,
+          alpha: 1,
+          decay: 0.012 + Math.random() * 0.01,
+          gravity: 0.08,
+        });
+      }
+    }
   };
 
   const handlePointerUp = () => {
@@ -654,7 +822,6 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
     const piece = s.hand[pieceIndex];
     if (!canPlacePiece(s.grid, piece.matrix, snapRow, snapCol)) return;
 
-    // Place blocks
     let placedCells = 0;
     for (let r = 0; r < piece.matrix.length; r++) {
       for (let c = 0; c < piece.matrix[0].length; c++) {
@@ -666,7 +833,6 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
     }
     piece.used = true;
 
-    // Check full rows & columns
     const fullRows: number[] = [];
     const fullCols: number[] = [];
 
@@ -691,6 +857,14 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
 
     if (linesCleared > 0) {
       s.comboStreak += 1;
+
+      fullRows.forEach((r) => {
+        s.lineFlashes.push({ type: 'row', index: r, alpha: 0.9, color: '#FFFFFF' });
+      });
+      fullCols.forEach((c) => {
+        s.lineFlashes.push({ type: 'col', index: c, alpha: 0.9, color: '#FFFFFF' });
+      });
+
       const toClear = new Set<string>();
       fullRows.forEach((r) => {
         for (let c = 0; c < GRID_SIZE; c++) toClear.add(`${r},${c}`);
@@ -706,26 +880,33 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
         const cellColor = s.grid[r][c];
         const px = boardX + c * cellSize + cellSize / 2;
         const py = boardY + r * cellSize + cellSize / 2;
-        const pColor = cellColor?.main || '#38BDF8';
-        for (let i = 0; i < 6; i++) {
+        const mainC = cellColor?.main || '#00E5FF';
+        const lightC = cellColor?.light || '#FFFFFF';
+
+        for (let i = 0; i < 12; i++) {
           const angle = Math.random() * Math.PI * 2;
-          const speed = 1.5 + Math.random() * 4;
+          const speed = 1.8 + Math.random() * 5.2;
           s.particles.push({
             x: px,
             y: py,
             vx: Math.cos(angle) * speed,
-            vy: Math.sin(angle) * speed - 1.5,
-            size: 4 + Math.random() * 5,
-            color: pColor,
+            vy: Math.sin(angle) * speed - 1.8,
+            size: 3.5 + Math.random() * 5.5,
+            color: i % 3 === 0 ? lightC : mainC,
             alpha: 1,
-            decay: 0.02 + Math.random() * 0.02,
+            decay: 0.018 + Math.random() * 0.018,
+            gravity: 0.16,
           });
         }
         s.grid[r][c] = null;
       });
 
-      const lineBonus = linesCleared * linesCleared * 12 + s.comboStreak * 8;
+      const lineBonus = linesCleared * linesCleared * 15 + s.comboStreak * 10;
       s.score += placedCells + lineBonus;
+
+      // Micro screen shake
+      s.shakeTime = 0.22;
+      s.shakeMag = Math.min(10, 4 + linesCleared * 2.5);
 
       const label =
         linesCleared >= 3
@@ -740,13 +921,22 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
         x: boardX + boardSize / 2,
         y: boardY + boardSize / 2,
         text: label,
-        color: linesCleared >= 2 ? '#FCD34D' : '#6EE7B7',
+        color: linesCleared >= 2 ? '#FEF08A' : '#A7F3D0',
         alpha: 1,
-        vy: -1.3,
+        vy: -1.4,
       });
 
-      hapticImpact(linesCleared >= 2 ? 'heavy' : 'medium');
-      sound.playCombo(linesCleared);
+      // All Clear Easter Egg check
+      if (isGridEmpty(s.grid)) {
+        s.score += 500;
+        s.allClearBanner = { elapsed: 0, duration: 2.8 };
+        spawnAllClearFireworks();
+        hapticImpact('heavy');
+        sound.playCombo(4);
+      } else {
+        hapticImpact(linesCleared >= 2 ? 'heavy' : 'medium');
+        sound.playCombo(linesCleared);
+      }
     } else {
       s.comboStreak = 0;
       s.score += placedCells;
@@ -763,12 +953,10 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
       onScoreUpdate();
     }
 
-    // Refill hand if all 3 used
     if (s.hand.every((p) => p.used)) {
       s.hand = [randomPiece(), randomPiece(), randomPiece()];
     }
 
-    // Check game over
     if (!hasAnyValidMove(s.grid, s.hand)) {
       s.gameOver = true;
       hapticNotification('error');
@@ -778,7 +966,7 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#0F172A]">
+    <div className="flex flex-col h-full w-full bg-[#0F172A] touch-none overscroll-none">
       <GameHeader
         title="Block Blast"
         score={score}
@@ -788,13 +976,15 @@ export const BlockBlast: React.FC<BlockBlastProps> = ({
         onBack={onBack}
       />
 
-      <div ref={containerRef} className="relative flex-1 w-full overflow-hidden touch-none">
+      <div ref={containerRef} className="relative flex-1 w-full overflow-hidden touch-none overscroll-none">
         <canvas
           ref={canvasRef}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
+          onTouchStart={(e) => e.preventDefault()}
+          onTouchMove={(e) => e.preventDefault()}
           className="block w-full h-full touch-none"
         />
       </div>

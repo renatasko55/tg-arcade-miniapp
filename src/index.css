@@ -10,6 +10,7 @@
     padding: 0;
     background-color: #0F172A;
     color: #F8FAFC;
+    touch-action: none;
     overscroll-behavior: none;
     overscroll-behavior-y: none;
     -webkit-user-select: none;

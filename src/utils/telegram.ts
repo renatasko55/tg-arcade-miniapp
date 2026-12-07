@@ -3,7 +3,9 @@ import WebApp from '@twa-dev/sdk';
 declare global {
   interface Window {
     Telegram?: {
-      WebApp?: typeof WebApp;
+      WebApp?: typeof WebApp & {
+        disableVerticalSwipes?: () => void;
+      };
     };
   }
 }
@@ -43,7 +45,8 @@ export function initTelegram(): void {
   }
 
   try {
-    // Prevent accidental swipe-to-close while playing
+    // Prevent accidental swipe-to-close while playing on iOS Telegram WebApp
+    window.Telegram?.WebApp?.disableVerticalSwipes?.();
     const anyTg = tg as unknown as { disableVerticalSwipes?: () => void };
     anyTg.disableVerticalSwipes?.();
   } catch {
