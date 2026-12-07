@@ -21,24 +21,17 @@ interface BubbleColor {
 }
 
 const BUBBLE_COLORS: BubbleColor[] = [
-  // Red
   { name: 'red', main: '#EF4444', light: '#FCA5A5', dark: '#991B1B', glow: 'rgba(239, 68, 68, 0.55)' },
-  // Yellow
   { name: 'yellow', main: '#FACC15', light: '#FEF08A', dark: '#A16207', glow: 'rgba(250, 204, 21, 0.55)' },
-  // Blue
   { name: 'blue', main: '#3B82F6', light: '#93C5FD', dark: '#1E40AF', glow: 'rgba(59, 130, 246, 0.55)' },
-  // Green
   { name: 'green', main: '#10B981', light: '#6EE7B7', dark: '#065F46', glow: 'rgba(16, 185, 129, 0.55)' },
-  // Purple
   { name: 'purple', main: '#A855F7', light: '#D8B4FE', dark: '#6B21A8', glow: 'rgba(168, 85, 247, 0.55)' },
-  // Cyan
   { name: 'cyan', main: '#06B6D4', light: '#67E8F9', dark: '#155E75', glow: 'rgba(6, 182, 212, 0.55)' },
 ];
 
 const COLS = 9;
-const MAX_ROWS = 15;
-const SHOTS_BEFORE_DROP = 6;
-const MAX_AIM_ANGLE = (76 * Math.PI) / 180; // Prevent horizontal shots
+const MAX_ROWS = 16;
+const MAX_AIM_ANGLE = (76 * Math.PI) / 180;
 
 interface Particle {
   x: number;
@@ -48,6 +41,8 @@ interface Particle {
   r: number;
   color: string;
   alpha: number;
+  decay: number;
+  gravity: number;
 }
 
 interface FallingBubble {
@@ -64,6 +59,11 @@ interface FloatingText {
   text: string;
   color: string;
   alpha: number;
+}
+
+interface AllClearBanner {
+  elapsed: number;
+  duration: number;
 }
 
 type Grid = (number | null)[][];
@@ -126,6 +126,28 @@ function pickRandomActiveColor(grid: Grid, fallbackMax = 5): number {
   return Math.floor(Math.random() * fallbackMax);
 }
 
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
 function drawGlossyBubble(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -147,12 +169,10 @@ function drawGlossyBubble(
   ctx.fillStyle = grad;
   ctx.fill();
 
-  // Outer neon rim
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  // Specular highlight
   ctx.beginPath();
   ctx.ellipse(x - r * 0.3, y - r * 0.34, r * 0.28, r * 0.16, -0.6, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
@@ -181,8 +201,7 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
     parityShift: 0,
     level: 1,
     score: 0,
-    shotsWithoutPop: 0,
-    aimAngle: 0, // 0 = straight up
+    aimAngle: 0,
     isAiming: false,
     currentColor: 0,
     nextColor: 1,
@@ -190,6 +209,8 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
     particles: [] as Particle[],
     falling: [] as FallingBubble[],
     floatingTexts: [] as FloatingText[],
+    allClearBanner: null as AllClearBanner | null,
+    dropOffsetY: 0,
     shakeTime: 0,
     gameOver: false,
     layout: {
@@ -216,10 +237,10 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
     const s = stateRef.current;
     s.grid = createEmptyGrid();
     s.parityShift = 0;
-    s.shotsWithoutPop = 0;
     s.projectile = null;
+    s.dropOffsetY = 0;
 
-    const initialRows = Math.min(7, 5 + Math.floor((lvl - 1) / 2));
+    const initialRows = Math.min(6, 4 + Math.floor((lvl - 1) / 2));
     const colorCount = Math.min(BUBBLE_COLORS.length, 4 + Math.floor((lvl - 1) / 2));
 
     for (let r = 0; r < initialRows; r++) {
@@ -242,6 +263,8 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
     s.particles = [];
     s.falling = [];
     s.floatingTexts = [];
+    s.allClearBanner = null;
+    s.dropOffsetY = 0;
     s.shakeTime = 0;
     s.gameOver = false;
     populateLevel(1);
@@ -251,7 +274,6 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
     setIsNewRecord(false);
   }, [populateLevel]);
 
-  // Initialize level 1 on mount
   useEffect(() => {
     populateLevel(1);
   }, [populateLevel]);
@@ -333,7 +355,6 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
     [onScoreUpdate]
   );
 
-  // Check if any bubble crosses danger line
   const checkDangerLine = useCallback(() => {
     const s = stateRef.current;
     const { radius, dangerY } = s.layout;
@@ -355,10 +376,9 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
     return false;
   }, []);
 
-  // Push a new row from the ceiling
-  const dropCeilingRow = useCallback(() => {
+  // Push a new row from the ceiling after every shot while preserving hex parity
+  const pushTopRow = useCallback(() => {
     const s = stateRef.current;
-    // Shift existing rows down by 1
     for (let r = MAX_ROWS - 1; r >= 1; r--) {
       for (let c = 0; c < COLS; c++) {
         s.grid[r][c] = s.grid[r - 1][c];
@@ -367,23 +387,50 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
     s.parityShift = (s.parityShift + 1) % 2;
 
     const active = getActiveColorIndices(s.grid);
+    const colorCount = Math.min(BUBBLE_COLORS.length, 4 + Math.floor((s.level - 1) / 2));
     const cols = rowColCount(0, s.parityShift);
+
     for (let c = 0; c < cols; c++) {
       s.grid[0][c] =
         active.length > 0
           ? active[Math.floor(Math.random() * active.length)]
-          : Math.floor(Math.random() * 5);
+          : Math.floor(Math.random() * colorCount);
     }
     for (let c = cols; c < COLS; c++) {
       s.grid[0][c] = null;
     }
 
-    s.shakeTime = 0.25;
-    hapticImpact('heavy');
+    // Smoothly slide down from -rowHeight to 0
+    s.dropOffsetY = -s.layout.rowHeight;
     checkDangerLine();
   }, [checkDangerLine]);
 
-  // Snap projectile to nearest empty hex cell and resolve Match-3 + BFS island drop
+  const spawnAllClearFireworks = useCallback(() => {
+    const s = stateRef.current;
+    const { width, height } = s.layout;
+    const bursts = 6;
+    for (let b = 0; b < bursts; b++) {
+      const cx = width * (0.18 + Math.random() * 0.64);
+      const cy = height * (0.16 + Math.random() * 0.48);
+      const col = BUBBLE_COLORS[b % BUBBLE_COLORS.length];
+      for (let i = 0; i < 24; i++) {
+        const ang = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.2;
+        const spd = 90 + Math.random() * 210;
+        s.particles.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 45,
+          r: 3 + Math.random() * 3.5,
+          color: i % 2 === 0 ? col.light : col.main,
+          alpha: 1,
+          decay: 0.75 + Math.random() * 0.5,
+          gravity: 170,
+        });
+      }
+    }
+  }, []);
+
   const settleProjectile = useCallback(
     (px: number, py: number, colorIdx: number) => {
       const s = stateRef.current;
@@ -437,7 +484,6 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
       }
 
       if (cluster.length >= 3) {
-        s.shotsWithoutPop = 0;
         const bColor = BUBBLE_COLORS[colorIdx];
 
         for (const [cr, cc] of cluster) {
@@ -454,6 +500,8 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
               r: 3 + Math.random() * 3.5,
               color: bColor.light,
               alpha: 1,
+              decay: 1.8,
+              gravity: 280,
             });
           }
         }
@@ -514,46 +562,34 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
 
         hapticImpact(droppedCount > 0 ? 'heavy' : 'medium');
         sound.playPop(cluster.length + Math.min(2, droppedCount));
-      } else {
-        s.shotsWithoutPop += 1;
-        if (s.shotsWithoutPop >= SHOTS_BEFORE_DROP) {
-          s.shotsWithoutPop = 0;
-          dropCeilingRow();
-        }
       }
 
-      // Check victory (board completely cleared)
+      // Check All Clear (0 bubbles left on the board)
       const remaining = getActiveColorIndices(s.grid);
       if (remaining.length === 0) {
-        const bonus = 500 * s.level;
-        addScore(bonus);
-        s.level += 1;
-        setLevel(s.level);
-        s.floatingTexts.push({
-          x: s.layout.width / 2,
-          y: s.layout.height * 0.4,
-          text: `УРОВЕНЬ ${s.level}! +${bonus}`,
-          color: '#38BDF8',
-          alpha: 1,
-        });
-        sound.playCombo(3);
-        hapticImpact('heavy');
-        populateLevel(s.level);
+        addScore(1000);
+        s.allClearBanner = { elapsed: 0, duration: 2.8 };
+        spawnAllClearFireworks();
+        hapticNotification('success');
+        sound.playCombo(4);
         return;
       }
 
+      // Push a new row from the top after every shot
+      pushTopRow();
+      if (s.gameOver) return;
+
       // Ensure current/next colors exist on the board
-      const activeSet = new Set(remaining);
+      const updatedActive = getActiveColorIndices(s.grid);
+      const activeSet = new Set(updatedActive);
       if (!activeSet.has(s.currentColor)) {
         s.currentColor = pickRandomActiveColor(s.grid);
       }
       if (!activeSet.has(s.nextColor)) {
         s.nextColor = pickRandomActiveColor(s.grid);
       }
-
-      checkDangerLine();
     },
-    [addScore, checkDangerLine, dropCeilingRow, populateLevel]
+    [addScore, pushTopRow, spawnAllClearFireworks]
   );
 
   // 60 FPS Simulation & Render Loop
@@ -569,8 +605,24 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
       const canvas = canvasRef.current;
       const ctx = canvas?.getContext('2d');
 
+      // Smoothly ease ceiling drop offset back to 0
+      if (s.dropOffsetY < 0) {
+        s.dropOffsetY = Math.min(0, s.dropOffsetY + dt * 210);
+      }
+
+      // Advance All Clear celebration banner and start next round when finished
+      if (s.allClearBanner) {
+        s.allClearBanner.elapsed += dt;
+        if (s.allClearBanner.elapsed >= s.allClearBanner.duration) {
+          s.allClearBanner = null;
+          s.level += 1;
+          setLevel(s.level);
+          populateLevel(s.level);
+        }
+      }
+
       // Update projectile with sub-steps for accurate collision
-      if (s.projectile && !s.gameOver) {
+      if (s.projectile && !s.gameOver && !s.allClearBanner) {
         const steps = 4;
         const subDt = dt / steps;
         const { boardLeft, boardRight, ceilingY, radius } = s.layout;
@@ -580,7 +632,6 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
           s.projectile.x += s.projectile.vx * subDt;
           s.projectile.y += s.projectile.vy * subDt;
 
-          // Wall ricochet
           if (s.projectile.x - radius < boardLeft) {
             s.projectile.x = boardLeft + radius;
             s.projectile.vx = Math.abs(s.projectile.vx);
@@ -591,14 +642,12 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
             sound.playWallHit();
           }
 
-          // Ceiling collision
           if (s.projectile.y - radius <= ceilingY) {
             s.projectile.y = ceilingY + radius;
             settleProjectile(s.projectile.x, s.projectile.y, s.projectile.colorIdx);
             break;
           }
 
-          // Bubble collision
           let hit = false;
           for (let r = 0; r < MAX_ROWS && !hit; r++) {
             const cols = rowColCount(r, s.parityShift);
@@ -606,7 +655,7 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
               if (s.grid[r][c] === null) continue;
               const center = getCellCenter(r, c);
               const dx = s.projectile.x - center.x;
-              const dy = s.projectile.y - center.y;
+              const dy = s.projectile.y - (center.y + s.dropOffsetY);
               if (dx * dx + dy * dy <= (radius * 1.84) ** 2) {
                 hit = true;
                 settleProjectile(s.projectile.x, s.projectile.y, s.projectile.colorIdx);
@@ -623,8 +672,8 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
         const p = s.particles[i];
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        p.vy += 280 * dt;
-        p.alpha -= dt * 1.9;
+        p.vy += p.gravity * dt;
+        p.alpha -= p.decay * dt;
         if (p.alpha <= 0) s.particles.splice(i, 1);
       }
 
@@ -679,7 +728,7 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
         // Danger line
         ctx.save();
         ctx.setLineDash([8, 6]);
-        ctx.strokeStyle = 'rgba(244, 63, 94, 0.65)';
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.7)';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(boardLeft, dangerY);
@@ -687,19 +736,21 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
         ctx.stroke();
         ctx.restore();
 
-        // Draw hex grid bubbles
+        // Draw hex grid bubbles (with smooth dropOffsetY)
         for (let r = 0; r < MAX_ROWS; r++) {
           const cols = rowColCount(r, s.parityShift);
           for (let c = 0; c < cols; c++) {
             const colorIdx = s.grid[r][c];
             if (colorIdx === null) continue;
             const center = getCellCenter(r, c);
-            drawGlossyBubble(ctx, center.x, center.y, radius, BUBBLE_COLORS[colorIdx]);
+            const drawY = center.y + s.dropOffsetY;
+            if (drawY + radius < ceilingY) continue;
+            drawGlossyBubble(ctx, center.x, drawY, radius, BUBBLE_COLORS[colorIdx]);
           }
         }
 
         // Draw aiming trajectory with wall ricochet
-        if (s.isAiming && !s.projectile && !s.gameOver) {
+        if (s.isAiming && !s.projectile && !s.gameOver && !s.allClearBanner) {
           let rx = cannonX;
           let ry = cannonY;
           let dx = Math.sin(s.aimAngle);
@@ -733,7 +784,7 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
               for (let c = 0; c < cols; c++) {
                 if (s.grid[r][c] === null) continue;
                 const center = getCellCenter(r, c);
-                if ((rx - center.x) ** 2 + (ry - center.y) ** 2 <= (radius * 1.8) ** 2) {
+                if ((rx - center.x) ** 2 + (ry - (center.y + s.dropOffsetY)) ** 2 <= (radius * 1.8) ** 2) {
                   hitBubble = true;
                   break;
                 }
@@ -778,18 +829,20 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
           );
         }
 
-        // Draw particles
+        // Draw particles (including fireworks)
         for (const p of s.particles) {
           ctx.save();
           ctx.globalAlpha = p.alpha;
           ctx.fillStyle = p.color;
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 10;
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
 
-        // Draw NEXT bubble & swap hint
+        // Draw NEXT bubble
         ctx.save();
         ctx.font = '700 10px Inter, system-ui, sans-serif';
         ctx.fillStyle = '#94A3B8';
@@ -798,20 +851,16 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
         drawGlossyBubble(ctx, nextX, nextY, radius * 0.76, BUBBLE_COLORS[s.nextColor]);
         ctx.restore();
 
-        // Draw pressure pips (shots left until ceiling drops)
-        const shotsLeft = SHOTS_BEFORE_DROP - s.shotsWithoutPop;
-        const pipBaseX = Math.min(width - 36, cannonX + 68);
+        // Hint badge on the right side
+        const infoX = Math.min(width - 42, cannonX + 76);
         ctx.save();
         ctx.font = '700 10px Inter, system-ui, sans-serif';
         ctx.fillStyle = '#94A3B8';
         ctx.textAlign = 'center';
-        ctx.fillText(`РЯД: ${shotsLeft}`, pipBaseX, nextY - 12);
-        for (let i = 0; i < SHOTS_BEFORE_DROP; i++) {
-          ctx.beginPath();
-          ctx.arc(pipBaseX - 22 + i * 9, nextY + 2, 3, 0, Math.PI * 2);
-          ctx.fillStyle = i < shotsLeft ? '#38BDF8' : 'rgba(51, 65, 85, 0.7)';
-          ctx.fill();
-        }
+        ctx.fillText('РАУНД', infoX, nextY - 10);
+        ctx.font = '800 14px Inter, system-ui, sans-serif';
+        ctx.fillStyle = '#38BDF8';
+        ctx.fillText(`${s.level}`, infoX, nextY + 7);
         ctx.restore();
 
         // Draw Cannon barrel
@@ -838,7 +887,7 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
         ctx.stroke();
         ctx.restore();
 
-        if (!s.projectile) {
+        if (!s.projectile && !s.allClearBanner) {
           drawGlossyBubble(ctx, cannonX, cannonY, radius, BUBBLE_COLORS[s.currentColor]);
         }
 
@@ -855,6 +904,47 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
           ctx.restore();
         }
 
+        // All Clear Victory Banner
+        if (s.allClearBanner) {
+          const b = s.allClearBanner;
+          const progress = b.elapsed / b.duration;
+          const alpha =
+            progress < 0.15
+              ? progress / 0.15
+              : progress > 0.8
+              ? Math.max(0, (1 - progress) / 0.2)
+              : 1;
+          const scale =
+            progress < 0.15
+              ? 0.65 + 0.38 * (progress / 0.15)
+              : 1.03 - 0.03 * Math.min(1, (progress - 0.15) / 0.15);
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(width / 2, height * 0.44);
+          ctx.scale(scale, scale);
+
+          const bannerW = Math.min(width - 28, 330);
+          const bannerH = 68;
+          drawRoundedRect(ctx, -bannerW / 2, -bannerH / 2, bannerW, bannerH, 20);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+          ctx.fill();
+          ctx.strokeStyle = '#F472B6';
+          ctx.lineWidth = 2;
+          ctx.shadowColor = '#EC4899';
+          ctx.shadowBlur = 24;
+          ctx.stroke();
+
+          ctx.shadowColor = '#F472B6';
+          ctx.shadowBlur = 14;
+          ctx.font = '800 18px Inter, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText('Юлечка самая лучшая девочка ❤️', 0, 1);
+          ctx.restore();
+        }
+
         ctx.restore();
       }
 
@@ -863,7 +953,7 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
 
     rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [settleProjectile]);
+  }, [populateLevel, settleProjectile]);
 
   const updateAimFromPointer = (clientX: number, clientY: number, target: HTMLCanvasElement) => {
     const rect = target.getBoundingClientRect();
@@ -881,14 +971,13 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const s = stateRef.current;
-    if (s.gameOver || s.projectile) return;
+    if (s.gameOver || s.projectile || s.allClearBanner) return;
 
     const rect = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
     const { cannonX, cannonY, nextX, nextY, radius } = s.layout;
 
-    // Tap on cannon or NEXT bubble swaps current & next colors
     const distCannon = Math.hypot(x - cannonX, y - cannonY);
     const distNext = Math.hypot(x - nextX, y - nextY);
     if (distCannon <= radius + 16 || distNext <= radius + 16) {
@@ -915,7 +1004,7 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
     if (!s.isAiming) return;
     s.isAiming = false;
 
-    if (s.projectile || s.gameOver) return;
+    if (s.projectile || s.gameOver || s.allClearBanner) return;
 
     const speed = 780;
     const { cannonX, cannonY } = s.layout;
@@ -935,7 +1024,7 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-[#0F172A]">
+    <div className="flex flex-col h-full w-full bg-[#0F172A] touch-none overscroll-none">
       <GameHeader
         title={`Bubble Shooter • Ур.${level}`}
         score={score}
@@ -945,7 +1034,7 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
         onBack={onBack}
       />
 
-      <div ref={containerRef} className="relative flex-1 w-full overflow-hidden touch-none">
+      <div ref={containerRef} className="relative flex-1 w-full overflow-hidden touch-none overscroll-none">
         <canvas
           ref={canvasRef}
           onPointerDown={handlePointerDown}
