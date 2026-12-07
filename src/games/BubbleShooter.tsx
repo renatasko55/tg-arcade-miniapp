@@ -193,6 +193,7 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
   const [score, setScore] = useState(0);
   const [bestScore, setBestScore] = useState(() => getBestScore('bubble-shooter'));
   const [level, setLevel] = useState(1);
+  const [shotsSinceDrop, setShotsSinceDrop] = useState(0);
   const [gameOver, setGameOver] = useState(false);
   const [isNewRecord, setIsNewRecord] = useState(false);
 
@@ -201,6 +202,7 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
     parityShift: 0,
     level: 1,
     score: 0,
+    shotsSinceDrop: 0,
     aimAngle: 0,
     isAiming: false,
     currentColor: 0,
@@ -237,8 +239,10 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
     const s = stateRef.current;
     s.grid = createEmptyGrid();
     s.parityShift = 0;
+    s.shotsSinceDrop = 0;
     s.projectile = null;
     s.dropOffsetY = 0;
+    setShotsSinceDrop(0);
 
     const initialRows = Math.min(6, 4 + Math.floor((lvl - 1) / 2));
     const colorCount = Math.min(BUBBLE_COLORS.length, 4 + Math.floor((lvl - 1) / 2));
@@ -575,9 +579,16 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
         return;
       }
 
-      // Push a new row from the top after every shot
-      pushTopRow();
-      if (s.gameOver) return;
+      // Push a new row from the top every 2 shots
+      s.shotsSinceDrop += 1;
+      if (s.shotsSinceDrop >= 2) {
+        s.shotsSinceDrop = 0;
+        setShotsSinceDrop(0);
+        pushTopRow();
+        if (s.gameOver) return;
+      } else {
+        setShotsSinceDrop(s.shotsSinceDrop);
+      }
 
       // Ensure current/next colors exist on the board
       const updatedActive = getActiveColorIndices(s.grid);
@@ -1033,6 +1044,23 @@ export const BubbleShooter: React.FC<BubbleShooterProps> = ({
         onToggleMute={onToggleMute}
         onBack={onBack}
       />
+
+      <div className="flex items-center justify-center gap-2 py-1.5 px-3 bg-slate-900/70 border-b border-slate-800/70 shrink-0">
+        <div className="flex items-center gap-1.5">
+          <span
+            className={`w-2 h-2 rounded-full transition-colors ${
+              shotsSinceDrop === 0 ? 'bg-cyan-400 shadow-[0_0_8px_#22d3ee]' : 'bg-rose-500 shadow-[0_0_8px_#f43f5e] animate-pulse'
+            }`}
+          />
+          <span
+            className={`text-[11px] font-semibold tracking-wide ${
+              shotsSinceDrop === 0 ? 'text-slate-300' : 'text-rose-300'
+            }`}
+          >
+            {shotsSinceDrop === 0 ? 'Новый ряд через: 2 выстрела' : 'Следующий выстрел: сдвиг!'}
+          </span>
+        </div>
+      </div>
 
       <div ref={containerRef} className="relative flex-1 w-full overflow-hidden touch-none overscroll-none">
         <canvas
