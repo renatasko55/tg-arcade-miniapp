@@ -4,6 +4,7 @@ import { BlockBlast } from './games/BlockBlast';
 import { EmojiBounce } from './games/EmojiBounce';
 import { FlappyBird } from './games/FlappyBird';
 import { BubbleShooter } from './games/BubbleShooter';
+import { NeonDash } from './games/NeonDash';
 import { type GameId, getAllBestScores } from './utils/storage';
 import { getUserFirstName, initTelegram } from './utils/telegram';
 import { sound } from './utils/sound';
@@ -78,6 +79,15 @@ export function App() {
 
         {activeGame === 'bubble-shooter' && (
           <BubbleShooter
+            muted={muted}
+            onToggleMute={handleToggleMute}
+            onBack={handleBackToMenu}
+            onScoreUpdate={refreshScores}
+          />
+        )}
+
+        {activeGame === 'neon-dash' && (
+          <NeonDash
             muted={muted}
             onToggleMute={handleToggleMute}
             onBack={handleBackToMenu}
